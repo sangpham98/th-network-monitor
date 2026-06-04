@@ -57,9 +57,21 @@ def valid_ip(value: object) -> bool:
         return False
 
 
+def reset_store_geocode(store: Store) -> None:
+    store.latitude = None
+    store.longitude = None
+    store.geocode_address = None
+    store.geocode_status = "PENDING" if store.address else "NO_ADDRESS"
+    store.geocode_error = None
+    store.geocoded_at = None
+
+
 def set_store_optional_fields(store: Store, data: Mapping[str, object]) -> None:
+    old_address = clean_store_value(store.address)
     for field in OPTIONAL_FIELDS:
         setattr(store, field, data.get(field))
+    if "address" in data and clean_store_value(store.address) != old_address:
+        reset_store_geocode(store)
 
 
 def ensure_store_status(db, store: Store) -> None:

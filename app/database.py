@@ -77,6 +77,12 @@ def run_sqlite_migrations():
     if not IS_SQLITE:
         return
 
+    _add_column_if_missing("stores", "latitude", "REAL")
+    _add_column_if_missing("stores", "longitude", "REAL")
+    _add_column_if_missing("stores", "geocode_address", "TEXT")
+    _add_column_if_missing("stores", "geocode_status", "TEXT")
+    _add_column_if_missing("stores", "geocode_error", "TEXT")
+    _add_column_if_missing("stores", "geocoded_at", "DATETIME")
     _add_column_if_missing("store_status", "wan_success_count", "INTEGER DEFAULT 0")
     _add_column_if_missing("store_status", "tunnel_success_count", "INTEGER DEFAULT 0")
     _add_column_if_missing("store_status", "wan_down_window", "TEXT DEFAULT ''")

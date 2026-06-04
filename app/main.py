@@ -19,6 +19,7 @@ from app.backups import create_sqlite_backup, list_backups, resolve_backup, rest
 from app.auth import auth_configured, clear_login_cookie, require_auth, set_login_cookie
 from app.config import DEFAULT_TIMEZONE, settings
 from app.database import get_db, init_db
+from app.geocoding import GEOCODE_FAILED, GEOCODE_NO_ADDRESS, geocode_pending_stores
 from app.logging_config import configure_logging
 from app.models import Incident, Store, StoreStatus
 from app.reports import build_incident_report, build_store_report
@@ -243,7 +244,7 @@ def _safe_redirect_path(value: str) -> str:
 def _store_form_data(values: dict | Store | None = None, enabled: bool = True) -> dict:
     if values is None:
         values = {}
-    data = {field: clean_store_value(getattr(values, field, None) if isinstance(values, Store) else values.get(field)) for field in STORE_FORM_FIELDS}
+    data: dict[str, object] = {field: clean_store_value(getattr(values, field, None) if isinstance(values, Store) else values.get(field)) for field in STORE_FORM_FIELDS}
     data["enabled"] = bool(getattr(values, "enabled", enabled) if isinstance(values, Store) else enabled)
     return data
 
@@ -380,6 +381,51 @@ def dashboard(
     )
 
 
+def _dashboard_map_payload(stores: list[Store]) -> dict:
+    counts = {"mapped": 0, "pending_geocode": 0, "failed_geocode": 0, "missing_address": 0}
+    mapped_stores = []
+    for store in stores:
+        address = clean_store_value(store.address)
+        has_coordinates = store.latitude is not None and store.longitude is not None
+        if has_coordinates:
+            counts["mapped"] += 1
+            mapped_stores.append(
+                {
+                    "id": store.id,
+                    "store_code": store.store_code,
+                    "pc_name": store.pc_name,
+                    "region": store.region,
+                    "area": store.area,
+                    "address": store.address,
+                    "lat": store.latitude,
+                    "lng": store.longitude,
+                    "overall_status": display_overall_status(store),
+                    "wan_status": display_wan_status(store),
+                    "tunnel_status": display_tunnel_status(store),
+                    "last_check_at": local_datetime(store.status.last_check_at if store.status else None),
+                    "url": f"/stores/{store.id}",
+                }
+            )
+        elif not address or store.geocode_status == GEOCODE_NO_ADDRESS:
+            counts["missing_address"] += 1
+        elif store.geocode_status == GEOCODE_FAILED:
+            counts["failed_geocode"] += 1
+        else:
+            counts["pending_geocode"] += 1
+    return {"stores": mapped_stores, "counts": counts}
+
+
+@app.get("/api/dashboard-map")
+async def api_dashboard_map(_current_user: str = Depends(require_auth), db: Session = Depends(get_db)):
+    if settings.geocoding_enabled:
+        try:
+            await geocode_pending_stores(db, limit=3)
+        except Exception:
+            db.rollback()
+    stores = db.query(Store).outerjoin(StoreStatus).order_by(Store.store_code).limit(1000).all()
+    return _dashboard_map_payload(stores)
+
+
 def _store_rows(db: Session, q: str = "", status: str = "") -> list[Store]:
     query = db.query(Store).outerjoin(StoreStatus)
     if q:
@@ -390,7 +436,14 @@ def _store_rows(db: Session, q: str = "", status: str = "") -> list[Store]:
     rows = query.order_by(Store.store_code).all()
     if status:
         rows = [store for store in rows if display_overall_status(store) == status]
-    return rows
+    return sorted(
+        rows,
+        key=lambda store: (
+            store.status is None or store.status.last_changed_at is None,
+            -store.status.last_changed_at.timestamp() if store.status and store.status.last_changed_at else 0,
+            store.store_code,
+        ),
+    )
 
 
 def _store_report_rows(stores: list[Store]) -> list[dict]:

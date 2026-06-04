@@ -1,4 +1,7 @@
 {% extends 'base.html' %}
+{% block extra_head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
 {% block content %}
 <div class="page-header">
   <h1>Dashboard</h1>
@@ -57,4 +60,24 @@
   {% endif %}
 </section>
 {% endfor %}
+
+<section class="card dashboard-map-card">
+  <div class="section-heading">
+    <h2>Bản đồ cửa hàng</h2>
+    <span class="hint" id="dashboard-map-summary">Đang tải vị trí...</span>
+  </div>
+  <div class="map-legend" aria-label="Chú giải trạng thái cửa hàng trên bản đồ">
+    <span><i class="map-dot status-DOWN"></i> DOWN</span>
+    <span><i class="map-dot status-UP"></i> UP</span>
+    <span><i class="map-dot status-WAN_DOWN"></i> WAN_DOWN</span>
+    <span><i class="map-dot status-TUNNEL_DOWN"></i> TUNNEL_DOWN</span>
+    <span><i class="map-dot status-UNKNOWN"></i> UNKNOWN</span>
+  </div>
+  <div id="dashboard-map" class="dashboard-map" data-map-url="/api/dashboard-map" role="region" aria-label="Bản đồ vị trí cửa hàng"></div>
+  <p class="hint map-note">Vị trí lấy từ địa chỉ trong DB qua OpenStreetMap/Nominatim và được cache trong DB.</p>
+</section>
+{% endblock %}
+{% block extra_scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="/static/dashboard-map.js?v=20260602-map"></script>
 {% endblock %}

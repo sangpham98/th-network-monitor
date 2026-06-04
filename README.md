@@ -19,6 +19,7 @@ Nguyên tắc khi phát triển:
 - SQLite + SQLAlchemy ORM
 - Async monitor worker + system `ping`
 - Telegram Bot API
+- OpenStreetMap/Nominatim geocoding + Leaflet map
 - pandas/openpyxl cho Excel import
 - systemd deployment
 
@@ -154,11 +155,156 @@ sudo systemctl restart cloudflared
 sudo systemctl status cloudflared -l --no-pager
 ```
 
-Cloudflare route/service nên trỏ về app local:
+Cloudflare route/service cho web GUI nên trỏ về app local:
 
 ```text
 http://localhost:8080
 ```
+
+### Cloudflare Tunnel cho SSH
+
+Có thể dùng Cloudflare Tunnel để SSH vào server mà không mở port 22 public.
+
+#### 1. Tạo tunnel trên Cloudflare Dashboard
+
+Vào:
+
+```text
+Cloudflare Dashboard
+→ Zero Trust
+→ Networks
+→ Tunnels
+→ Create a tunnel
+```
+
+Chọn:
+
+```text
+Connector type: Cloudflared
+Tunnel name: ssh-server
+```
+
+Cloudflare sẽ đưa lệnh install/run cho server. Copy lệnh đó chạy trên server. Ví dụ dạng thường gặp:
+
+```bash
+sudo cloudflared service install <TOKEN>
+```
+
+Kiểm tra service:
+
+```bash
+sudo systemctl status cloudflared
+```
+
+Tunnel phải hiện `Healthy` trên Cloudflare Dashboard.
+
+#### 2. Public SSH hostname
+
+Trong tunnel vừa tạo, vào:
+
+```text
+Published application routes
+→ Add a public hostname
+```
+
+Cấu hình:
+
+```text
+Subdomain: ssh
+Domain: yourdomain.com
+Type: SSH
+URL: localhost:22
+```
+
+Tức là:
+
+```text
+ssh.yourdomain.com → SSH → localhost:22
+```
+
+Nếu SSH nằm trên máy khác, trỏ URL về `<server IP>:22`.
+
+#### 3. Tạo Access Application bảo vệ SSH
+
+Vào:
+
+```text
+Zero Trust
+→ Access
+→ Applications
+→ Add an application
+→ Self-hosted
+```
+
+Cấu hình:
+
+```text
+Application name: SSH Server
+Application domain: ssh.yourdomain.com
+```
+
+Tạo policy chỉ cho email của bạn:
+
+```text
+Action: Allow
+Include: Emails
+Email: your-email@gmail.com
+```
+
+Không để SSH public ai cũng vào được. SSH qua Tunnel vẫn nên được bảo vệ bằng Cloudflare Access.
+
+#### 4. Cài cloudflared trên máy client
+
+Máy client dùng để SSH cũng cần `cloudflared`.
+
+Windows:
+
+```powershell
+winget install --id Cloudflare.cloudflared
+cloudflared --version
+```
+
+Ubuntu/Debian:
+
+```bash
+wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+sudo dpkg -i cloudflared-linux-amd64.deb
+cloudflared --version
+```
+
+#### 5. Cấu hình SSH client
+
+Mở file SSH config.
+
+Windows:
+
+```powershell
+notepad $env:USERPROFILE\.ssh\config
+```
+
+Linux/macOS:
+
+```bash
+nano ~/.ssh/config
+```
+
+Thêm:
+
+```sshconfig
+Host myserver
+    HostName ssh.yourdomain.com
+    User your_linux_user
+    ProxyCommand cloudflared access ssh --hostname %h
+```
+
+Sau đó SSH:
+
+```bash
+ssh myserver
+```
+
+Lần đầu Cloudflare sẽ mở trình duyệt để bạn login bằng email đã được allow.
+
 
 Không commit hoặc paste token thật vào repo, issue, log, hoặc README.
 
@@ -207,6 +353,7 @@ Implemented and verified capabilities:
 - Excel import preview/confirm flow with column normalization, duplicate detection, safe optional-field handling, and SQLite backup before large imports.
 - Periodic monitor worker with cross-process lock, 50-store batches, per-store WAN/DNS then IP Tunnel checks, 10 ping packets per target, one DB status commit after each batch, 2-round incident confirmation, and Telegram summaries of current OPEN incidents at 09:00/14:00 local time.
 - Dashboard/Stores display stored DB status directly, plus `Last Check` from the database in configured local timezone; pages refresh on request, not realtime websocket polling.
+- Dashboard includes a Leaflet/OpenStreetMap store map. Store addresses are geocoded through Nominatim, cached in SQLite as latitude/longitude, and marker colors follow Overall status.
 - Manual **Check now** runs `/monitor/run-once`; when submitted from the GUI it redirects back to the current page after completion, while direct API calls still receive JSON.
 - SQLite backup/restore UI and Excel incident export.
 - Pytest coverage for auth, store operations, import safety, immediate status transitions, worker lock, batched worker flow, alert batching, backup/restore, and incident export.
@@ -229,9 +376,11 @@ TELEGRAM_CHAT_ID=xxx
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=change-this-password
 SESSION_SECRET=change-this-random-secret
+GEOCODING_ENABLED=true
+GEOCODING_USER_AGENT=THNetworkMonitor/1.0
 ```
 
-Auth mặc định bật bằng `AUTH_ENABLED=true`. Chỉ đặt `AUTH_ENABLED=false` khi chạy dev/local tin cậy.
+Auth mặc định bật bằng `AUTH_ENABLED=true`. Chỉ đặt `AUTH_ENABLED=false` khi chạy dev/local tin cậy. Dashboard map dùng OpenStreetMap/Nominatim để geocode địa chỉ, nên địa chỉ cửa hàng sẽ được gửi tới dịch vụ này một lần rồi cache tọa độ trong DB.
 
 ## Run web GUI
 
@@ -267,7 +416,7 @@ POST /monitor/run-once
 
 ## GUI features
 
-- Dashboard: total stores, count by status, top 100 stores.
+- Dashboard: total stores, count by status, incident sections, stability timeline, and store map markers by status.
 - Stores: search/filter, current status, store detail link, delete store when needed.
 - Store detail: inventory, status, recent incidents.
 - Incidents: list/filter/export Excel.

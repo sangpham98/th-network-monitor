@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -200,6 +200,52 @@ def test_dashboard_counts_and_store_filter_use_display_status(monkeypatch):
     assert "70000123" not in up_response.text
 
 
+def test_store_filter_sorts_by_latest_last_changed_at(monkeypatch):
+    configure_auth(monkeypatch)
+    store, db = make_db_override()
+    old_store = store
+    newer_store = Store(
+        store_code="70000124",
+        pc_name="PC002",
+        wan_dns="wan2.example",
+        ip_tunnel="10.0.0.2",
+        region="HCM",
+        area="Area B",
+    )
+    db.add(newer_store)
+    db.commit()
+    db.refresh(newer_store)
+    old_status = db.query(StoreStatus).filter(StoreStatus.store_id == old_store.id).one()
+    old_status.last_changed_at = utc_now()
+    db.add(
+        StoreStatus(
+            store_id=newer_store.id,
+            wan_status="UP",
+            tunnel_status="DOWN",
+            overall_status="TUNNEL_DOWN",
+            last_check_at=utc_now(),
+            last_changed_at=utc_now() + timedelta(hours=1),
+        )
+    )
+    db.add(
+        Incident(
+            store_id=old_store.id,
+            incident_type="WAN_DOWN",
+            status="RESOLVED",
+            started_at=utc_now() + timedelta(hours=2),
+        )
+    )
+    db.commit()
+    client = TestClient(app)
+    client.cookies.set("test_session", auth.create_session_token("admin"))
+
+    response = client.get("/stores?status=TUNNEL_DOWN")
+
+    clear_overrides()
+    assert response.status_code == 200
+    assert response.text.index("70000124") < response.text.index("70000123")
+
+
 def auth_client():
     client = TestClient(app)
     client.cookies.set("test_session", auth.create_session_token("admin"))
@@ -347,6 +393,35 @@ def test_store_edit_updates_and_clears_optional_fields(monkeypatch):
     assert updated.address is None
     assert status_count == 1
     assert incident_count == 1
+
+
+def test_store_edit_address_change_resets_geocode(monkeypatch):
+    configure_auth(monkeypatch)
+    store, db = make_db_override()
+    store.address = "Old address"
+    store.latitude = 10.0
+    store.longitude = 106.0
+    store.geocode_address = "Old address"
+    store.geocode_status = "OK"
+    db.commit()
+    client = auth_client()
+
+    response = client.post(
+        f"/stores/{store.id}/edit",
+        data=valid_store_payload(address="New address"),
+        follow_redirects=False,
+    )
+
+    updated = db.query(Store).filter(Store.id == store.id).one()
+    clear_overrides()
+    assert response.status_code == 303
+    assert updated.address == "New address"
+    assert updated.latitude is None
+    assert updated.longitude is None
+    assert updated.geocode_address is None
+    assert updated.geocode_status == "PENDING"
+    assert updated.geocode_error is None
+    assert updated.geocoded_at is None
 
 
 def test_store_edit_rejects_invalid_ip_and_missing_store(monkeypatch):

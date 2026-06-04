@@ -11,6 +11,7 @@ from app.store_utils import (
     STORE_EXCEL_FIELD_BY_HEADER,
     clean_store_value,
     ensure_store_status,
+    reset_store_geocode,
     valid_ip,
     valid_store_code_format,
 )
@@ -96,7 +97,10 @@ def _apply_store_fields(store: Store, item: dict, present_fields: set[str], is_n
                 setattr(store, key, None)
             continue
 
+        old_address = clean_store_value(store.address) if key == "address" else None
         setattr(store, key, value)
+        if key == "address" and clean_store_value(value) != old_address:
+            reset_store_geocode(store)
 
     return skipped_blank_fields, skipped_missing_column_fields
 
