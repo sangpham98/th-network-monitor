@@ -891,3 +891,156 @@ textarea {
   white-space: nowrap;
   min-width: 118px;
 }
+
+/* Inline Stability History inside Last Check cell */
+.timeline-inline {
+  min-width: 360px;
+  margin-top: 8px;
+}
+
+.timeline-inline .downtime-header {
+  margin-bottom: 4px;
+  font-size: 10px;
+}
+
+.timeline-inline .downtime-track {
+  height: 13px;
+}
+
+.timeline-inline .downtime-ticks {
+  font-size: 9px;
+  margin-top: 3px;
+}
+
+.dashboard-incident-section .store-table th:nth-child(10),
+.dashboard-incident-section .store-table td:nth-child(10) {
+  min-width: 420px;
+}
+
+/* Stability History spans from Mã CH through Last Check */
+.timeline-span-row td {
+  padding-top: 0;
+  background: rgba(15, 23, 42, .8);
+}
+
+.timeline-span-row:hover td {
+  background: rgba(15, 23, 42, .8);
+}
+
+.timeline-span-cell {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.timeline-action-spacer {
+  border-left: 1px solid rgba(148, 163, 184, .08);
+}
+
+.timeline-inline-wide {
+  width: 100%;
+  min-width: 760px;
+  margin-top: 0;
+}
+
+.dashboard-incident-section .store-table th:nth-child(10),
+.dashboard-incident-section .store-table td:nth-child(10) {
+  min-width: 150px;
+}
+
+.dashboard-map-card {
+  margin-bottom: 16px;
+}
+
+.dashboard-map {
+  position: relative;
+  min-height: 460px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #0b1220;
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.map-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.1);
+}
+
+.map-dot.status-UP { background: #22c55e; }
+.map-dot.status-DOWN { background: #ef4444; }
+.map-dot.status-WAN_DOWN { background: #f59e0b; }
+.map-dot.status-TUNNEL_DOWN { background: #8b5cf6; }
+.map-dot.status-UNKNOWN { background: #94a3b8; }
+
+.map-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+
+.dashboard-map-message {
+  position: absolute;
+  inset: auto 16px 16px 16px;
+  z-index: 500;
+  padding: 10px 12px;
+  border: 1px solid rgba(239, 68, 68, .35);
+  border-radius: var(--radius-sm);
+  background: rgba(127, 29, 29, .88);
+  color: #fee2e2;
+  font-weight: 750;
+}
+
+.dashboard-map-empty::after {
+  content: "Chưa có cửa hàng nào geocode xong.";
+  position: absolute;
+  inset: 16px auto auto 16px;
+  z-index: 500;
+  padding: 10px 12px;
+  border: 1px solid rgba(148, 163, 184, .28);
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, .88);
+  color: #cbd5e1;
+  font-weight: 750;
+}
+
+.leaflet-container {
+  font-family: var(--font-ui);
+  background: #0b1220;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #111827;
+  color: #e5e7eb;
+  border: 1px solid var(--border);
+}
+
+.leaflet-popup-content a {
+  color: #93c5fd;
+}
+
+@media (max-width: 900px) {
+  .dashboard-map { min-height: 380px; }
+}
+
+@media (max-width: 640px) {
+  .dashboard-map { min-height: 320px; }
+  .map-legend { gap: 8px 10px; }
+}

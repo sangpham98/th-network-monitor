@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     session_secret: str = "change-me"
     session_cookie_name: str = "thnm_session"
     session_max_age_seconds: int = 28800
+    geocoding_enabled: bool = True
+    geocoding_user_agent: str = "THNetworkMonitor/1.0"
+    geocoding_timeout_seconds: int = 10
+    geocoding_min_interval_seconds: float = 1.1
+    geocoding_countrycodes: str = "vn"
 
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 

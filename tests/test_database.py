@@ -29,6 +29,27 @@ def test_add_column_if_missing_is_idempotent(tmp_path, monkeypatch):
     assert "tunnel_down_window" in columns
 
 
+def test_sqlite_migrations_add_store_geocode_columns(tmp_path, monkeypatch):
+    db_path = tmp_path / "store_geocode_migration.db"
+    test_engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    monkeypatch.setattr(database, "engine", test_engine)
+    monkeypatch.setattr(database, "IS_SQLITE", True)
+
+    with test_engine.begin() as connection:
+        connection.execute(text("CREATE TABLE stores (id INTEGER PRIMARY KEY, store_code TEXT)"))
+
+    database.run_sqlite_migrations()
+    database.run_sqlite_migrations()
+
+    store_columns = {column["name"] for column in inspect(test_engine).get_columns("stores")}
+    assert "latitude" in store_columns
+    assert "longitude" in store_columns
+    assert "geocode_address" in store_columns
+    assert "geocode_status" in store_columns
+    assert "geocode_error" in store_columns
+    assert "geocoded_at" in store_columns
+
+
 def test_sqlite_migrations_add_reminder_columns_and_backfill_open_alerts(tmp_path, monkeypatch):
     db_path = tmp_path / "reminder_migration.db"
     test_engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})

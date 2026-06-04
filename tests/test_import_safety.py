@@ -58,6 +58,60 @@ def test_blank_cell_does_not_clear_existing_value(tmp_path):
     assert result["skipped_blank_fields"] > 0
 
 
+def test_import_address_change_resets_geocode(tmp_path):
+    db = make_db()
+    store = Store(
+        store_code="70000123",
+        address="Old address",
+        latitude=10.0,
+        longitude=106.0,
+        geocode_address="Old address",
+        geocode_status="OK",
+    )
+    db.add(store)
+    db.commit()
+
+    path = tmp_path / "address-change.xlsx"
+    write_excel(path, [{"Mã CH": "70000123", "Địa chỉ": "New address"}])
+
+    result = import_excel(db, path)
+    db.refresh(store)
+
+    assert result["updated"] == 1
+    assert store.address == "New address"
+    assert store.latitude is None
+    assert store.longitude is None
+    assert store.geocode_address is None
+    assert store.geocode_status == "PENDING"
+
+
+def test_import_blank_address_preserves_geocode(tmp_path):
+    db = make_db()
+    store = Store(
+        store_code="70000123",
+        address="Old address",
+        latitude=10.0,
+        longitude=106.0,
+        geocode_address="Old address",
+        geocode_status="OK",
+    )
+    db.add(store)
+    db.commit()
+
+    path = tmp_path / "blank-address.xlsx"
+    write_excel(path, [{"Mã CH": "70000123", "Địa chỉ": "", "PC Name": "PC001"}])
+
+    result = import_excel(db, path)
+    db.refresh(store)
+
+    assert result["updated"] == 1
+    assert store.address == "Old address"
+    assert store.latitude == 10.0
+    assert store.longitude == 106.0
+    assert store.geocode_address == "Old address"
+    assert store.geocode_status == "OK"
+
+
 def test_dns_wan_column_imports_to_wan_dns(tmp_path):
     db = make_db()
     path = tmp_path / "dns-wan.xlsx"

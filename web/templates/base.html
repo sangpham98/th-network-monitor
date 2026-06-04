@@ -6,7 +6,8 @@
   <title>TH Network Monitor</title>
   <link rel="icon" href="data:,">
   {% if auto_refresh_seconds is defined %}<meta http-equiv="refresh" content="{{ auto_refresh_seconds }}">{% endif %}
-  <link rel="stylesheet" href="/static/app.css?v=20260531-dashboard-overall-nowrap">
+  <link rel="stylesheet" href="/static/app.css?v=20260601-wide-stability">
+  {% block extra_head %}{% endblock %}
 </head>
 <body>
   <div class="app-shell">
@@ -28,6 +29,7 @@
     </aside>
     <main class="wrap">{% if monitor_running is defined %}<div class="monitor-bar {% if monitor_running %}running{% endif %}">Monitor: {% if monitor_running %}đang chạy batch {{ monitor_status.batch_current|default('?') }}/{{ monitor_status.batch_total|default('?') }}; checked {{ monitor_status.checked|default(0) }}/{{ monitor_status.total|default('?') }} store; status cập nhật sau mỗi batch commit DB{% else %}idle{% endif %}. Last check: {{ latest_check_at|local_datetime if latest_check_at else '-' }}</div>{% endif %}{% block content %}{% endblock %}</main>
   </div>
+  {% block extra_scripts %}{% endblock %}
 </body>
 </html>
 

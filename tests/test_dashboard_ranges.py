@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 from app import auth
 from app.config import settings
 from app.database import Base, get_db
+import app.main as main_module
 from app.main import app, dashboard_time_filter
 from app.models import Incident, Store, StoreStatus
 
@@ -120,3 +121,66 @@ def test_dashboard_absolute_range_uses_overlap(monkeypatch):
     assert "70000101" in response.text
     assert "70000102" in response.text
     assert "70000104" not in response.text
+
+
+def test_dashboard_contains_map_assets(monkeypatch):
+    configure_auth(monkeypatch)
+    now = datetime(2026, 5, 5, 12, 0, 0)
+    make_db_override(now)
+    client = authed_client()
+
+    response = client.get("/")
+
+    clear_overrides()
+    assert response.status_code == 200
+    assert 'id="dashboard-map"' in response.text
+    assert "/api/dashboard-map" in response.text
+    assert "dashboard-map.js" in response.text
+    assert "leaflet@1.9.4" in response.text
+
+
+def test_dashboard_map_api_requires_auth(monkeypatch):
+    configure_auth(monkeypatch)
+    make_db_override(datetime(2026, 5, 5, 12, 0, 0))
+    client = TestClient(app)
+
+    response = client.get("/api/dashboard-map", follow_redirects=False)
+
+    clear_overrides()
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+async def noop_geocode(_db, limit=3):
+    return 0
+
+
+def test_dashboard_map_api_returns_mapped_stores_and_counts(monkeypatch):
+    configure_auth(monkeypatch)
+    db = make_db_override(datetime(2026, 5, 5, 12, 0, 0))
+    stores = db.query(Store).order_by(Store.store_code).all()
+    stores[0].latitude = 10.7769
+    stores[0].longitude = 106.7009
+    stores[0].address = "HCM"
+    stores[0].geocode_status = "OK"
+    stores[1].address = "HN"
+    stores[1].geocode_status = "PENDING"
+    stores[2].address = "DN"
+    stores[2].geocode_status = "FAILED"
+    stores[3].address = None
+    stores[3].geocode_status = "NO_ADDRESS"
+    db.commit()
+    monkeypatch.setattr(main_module, "geocode_pending_stores", noop_geocode)
+    client = authed_client()
+
+    response = client.get("/api/dashboard-map")
+
+    clear_overrides()
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["counts"] == {"mapped": 1, "pending_geocode": 1, "failed_geocode": 1, "missing_address": 2}
+    assert len(payload["stores"]) == 1
+    assert payload["stores"][0]["store_code"] == "70000100"
+    assert payload["stores"][0]["overall_status"] == "DOWN"
+    assert payload["stores"][0]["lat"] == 10.7769
+    assert payload["stores"][0]["lng"] == 106.7009

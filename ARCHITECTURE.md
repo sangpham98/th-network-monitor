@@ -227,11 +227,11 @@ Tất cả GUI/admin routes được bảo vệ bằng auth khi `AUTH_ENABLED=tr
 - `/import`, `/import/preview`, `/import/confirm`, `/import/cancel`
 - `/incidents`, `/incidents/export`
 - `/backups`, backup create/download/delete/restore
-- `/monitor/run-once`, `/telegram/test`, `/api/stores`
+- `/monitor/run-once`, `/telegram/test`, `/api/stores`, `/api/dashboard-map`
 
 GUI hiện có:
 
-- Dashboard: tổng store, count theo GUI display status, bảng 100 stores đầu.
+- Dashboard: tổng store, count theo GUI display status, incident sections, stability timeline, và store map marker màu theo Overall status.
 - Stores: search/filter theo GUI display status, status hiện tại, xóa store khi cần.
 - Store detail: thông tin store + incidents gần nhất.
 - Incidents: filter và export Excel.
@@ -248,6 +248,13 @@ Datetime display rule:
 
 - DB timestamps are stored as UTC-naive datetimes.
 - GUI renders status/incident timestamps through `TIMEZONE`, default `Asia/Ho_Chi_Minh`.
+
+Dashboard map rule:
+
+- Store map uses Leaflet + OpenStreetMap tiles.
+- Store address is geocoded through Nominatim when `GEOCODING_ENABLED=true`.
+- Geocoding stores cached `latitude`/`longitude` in SQLite and throttles requests via `GEOCODING_MIN_INTERVAL_SECONDS`.
+- Marker colors follow Overall status: `DOWN` red, `UP` green, `WAN_DOWN` yellow, `TUNNEL_DOWN` purple, `UNKNOWN` gray.
 
 Delete store rule:
 
@@ -295,6 +302,11 @@ ADMIN_PASSWORD=change-this-password
 SESSION_SECRET=change-this-random-secret
 SESSION_COOKIE_NAME=thnm_session
 SESSION_MAX_AGE_SECONDS=28800
+GEOCODING_ENABLED=true
+GEOCODING_USER_AGENT=THNetworkMonitor/1.0
+GEOCODING_TIMEOUT_SECONDS=10
+GEOCODING_MIN_INTERVAL_SECONDS=1.1
+GEOCODING_COUNTRYCODES=vn
 ```
 
 Config loading rule:
