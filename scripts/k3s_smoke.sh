@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run only against a fresh, single-node k3d cluster with the CI image loaded.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "::error file=scripts/k3s_smoke.sh,line=$LINENO::K3s smoke check failed at line $LINENO"' ERR
 umask 077
 cd "$(dirname "$0")/.."
 [[ "$(kubectl config current-context)" == k3d-thnm-ci ]] || { echo "Expected k3d-thnm-ci"; exit 1; }
@@ -33,12 +34,12 @@ k rollout status deployment/db --timeout=180s
 args=(thnm deploy/helm --namespace "$ns" -f deploy/ci/values.yaml)
 helm template "${args[@]}" | k apply --dry-run=server -f -
 helm upgrade --install "${args[@]}" --wait --timeout 5m
-helm test thnm -n "$ns" --logs --timeout 2m
+helm test thnm -n "$ns" --timeout 2m
 # Exercise the pre-upgrade migration and an actual rolling update.
 helm upgrade "${args[@]}" --set interval=6 --wait --timeout 5m
 k rollout status deployment/thnm-web --timeout=120s
 k rollout status deployment/thnm-worker --timeout=120s
-helm test thnm -n "$ns" --logs --timeout 2m
+helm test thnm -n "$ns" --timeout 2m
 k wait --for=condition=ScalingActive hpa/thnm-web --timeout=180s
 k wait --for=condition=DisruptionAllowed pdb/thnm-web --timeout=90s
 k wait --for=jsonpath='{.status.readyReplicas}'=2 deployment/thnm-web --timeout=120s

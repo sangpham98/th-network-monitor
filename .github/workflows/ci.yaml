@@ -77,6 +77,10 @@ jobs:
       - name: Inspect failed rollout
         if: failure()
         run: |
+          kubectl -n thnm-ci get pods -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,WAIT:.status.containerStatuses[0].state.waiting.reason,EXIT:.status.containerStatuses[0].state.terminated.reason |
+            while read -r state; do echo "::warning::Pod $state"; done
+          kubectl -n thnm-ci logs thnm-smoke 2>/dev/null | grep -E '^(/|[a-z.]+Error:|Unexpected HTTP)' |
+            while read -r result; do echo "::warning::Smoke ${result:0:160}"; done || true
           kubectl -n thnm-ci get pods,pvc,svc,hpa,pdb,ingress -o wide
           kubectl -n thnm-ci get events --sort-by=.lastTimestamp | tail -40
       - name: Remove disposable cluster
