@@ -185,3 +185,39 @@ def test_dashboard_map_api_returns_mapped_stores_and_counts(monkeypatch):
     assert payload["stores"][0]["overall_status"] == "DOWN"
     assert payload["stores"][0]["lat"] == 10.7769
     assert payload["stores"][0]["lng"] == 106.7009
+
+
+def test_new_incidents_use_half_open_buckets(monkeypatch):
+    configure_auth(monkeypatch)
+    now = datetime(2026, 6, 1, 12)
+    db = make_db_override(now)
+    try:
+        # Start exactly on the DOWN event, end exactly on TUNNEL_DOWN.
+        window = dashboard_time_filter("absolute", start="2026-06-01T10:00", end="2026-06-01T11:20")
+        bins = main_module.incident_histogram(db, window)
+        assert len(bins) == 24
+        assert bins[0]["counts"]["DOWN"] == 1
+        assert bins[21]["counts"]["WAN_DOWN"] == 1
+        assert sum(item["total"] for item in bins) == 2
+        assert bins[-1]["end"] == "01/06 11:20"
+    finally:
+        db.close()
+        clear_overrides()
+
+
+def test_empty_dashboard_has_no_fabricated_uptime(monkeypatch):
+    configure_auth(monkeypatch)
+    monkeypatch.setattr(settings, "auth_enabled", False)
+    db = make_db_override(datetime(2026, 6, 1, 12))
+    try:
+        for model in (Incident, StoreStatus, Store):
+            db.query(model).delete()
+        db.commit()
+        response = TestClient(app).get("/")
+        assert response.status_code == 200
+        assert "Không có sự cố mới" in response.text
+        assert "<strong>—</strong>Up now" in response.text
+        assert 'href="/stores?status=DOWN"' in response.text
+    finally:
+        db.close()
+        clear_overrides()

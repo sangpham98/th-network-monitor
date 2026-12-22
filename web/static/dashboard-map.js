@@ -4,11 +4,11 @@
   if (!mapElement) return;
 
   const colors = {
-    DOWN: "#ef4444",
-    UP: "#22c55e",
-    WAN_DOWN: "#f59e0b",
-    TUNNEL_DOWN: "#8b5cf6",
-    UNKNOWN: "#94a3b8",
+    DOWN: "#f2495c",
+    UP: "#73bf69",
+    WAN_DOWN: "#ffb357",
+    TUNNEL_DOWN: "#b996ff",
+    UNKNOWN: "#9fa7b5",
   };
 
   const escapeHtml = (value) => String(value ?? "-").replace(/[&<>'"]/g, (char) => ({

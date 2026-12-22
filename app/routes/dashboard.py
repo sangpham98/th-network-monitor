@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 
 from app.auth import require_auth
 from app.config import settings
@@ -156,6 +156,28 @@ def build_dashboard_incident_sections(db: Session, time_filter: dict) -> list[di
     ]
 
 
+def incident_histogram(db: Session, time_filter: dict) -> list[dict]:
+    """Count new incidents once, using half-open intervals in UTC."""
+    start, end = time_filter["start_utc"], time_filter["end_utc"]
+    buckets = [{kind: 0 for kind in DASHBOARD_INCIDENT_TYPES} for _ in range(24)]
+    events = db.query(Incident.started_at, Incident.incident_type).filter(
+        Incident.started_at >= start, Incident.started_at < end,
+        Incident.incident_type.in_(DASHBOARD_INCIDENT_TYPES),
+    )
+    for timestamp, kind in events:
+        buckets[((timestamp - start) * len(buckets)) // (end - start)][kind] += 1
+
+    zone = time_filter["start"].tzinfo
+    def label(index):
+        point = start + (end - start) * index / len(buckets)
+        return point.replace(tzinfo=UTC).astimezone(zone).strftime("%d/%m %H:%M")
+
+    return [
+        {"counts": counts, "total": sum(counts.values()), "start": label(i), "end": label(i + 1)}
+        for i, counts in enumerate(buckets)
+    ]
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(
     request: Request,
@@ -166,8 +188,8 @@ def dashboard(
     db: Session = Depends(get_db),
     current_user: str = Depends(require_auth),
 ):
-    total = db.query(Store).count()
-    all_stores = db.query(Store).outerjoin(StoreStatus).order_by(Store.store_code).all()
+    all_stores = db.query(Store).outerjoin(StoreStatus).options(contains_eager(Store.status)).all()
+    total = len(all_stores)
     status_counts: dict[str, int] = {}
     for store in all_stores:
         display_status = display_overall_status(store)
@@ -187,6 +209,7 @@ def dashboard(
         "dashboard.html",
         {
             "total": total,
+            "histogram": incident_histogram(db, time_filter),
             "status_counts": status_counts,
             "time_filter": time_filter,
             "quick_ranges": DASHBOARD_QUICK_RANGES,
