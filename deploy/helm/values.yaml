@@ -14,3 +14,25 @@ ingress:
   className: ""
   host: ""
   tlsSecret: ""
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  cpuPercent: 70
+disruptionBudget:
+  enabled: true
+  minAvailable: 1
+networkPolicy:
+  enabled: false
+  ingressNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+  # Optional complete NetworkPolicy egress rules. Confirm CNI support for ICMP.
+  egress: null
+blackbox:
+  enabled: false
+  prober: ""
+  module: icmp
+  targets: []
+alertmanager:
+  enabled: false
+  webhookSecret: thnm-alert-webhook

@@ -1,0 +1,45 @@
+{{- $count := int .Values.webReplicas }}
+{{- if .Values.autoscaling.enabled }}
+{{- $count = int .Values.autoscaling.minReplicas }}
+{{- if or (lt $count 1) (lt (int .Values.autoscaling.maxReplicas) $count) (lt (int .Values.autoscaling.cpuPercent) 1) }}
+{{- fail "Invalid HPA bounds or CPU target" }}
+{{- end }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Release.Name }}-web
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ .Release.Name }}-web
+  minReplicas: {{ $count }}
+  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.autoscaling.cpuPercent }}
+{{- end }}
+{{- if .Values.disruptionBudget.enabled }}
+{{- $min := int .Values.disruptionBudget.minAvailable }}
+{{- if or (lt $min 1) (ge $min $count) }}
+{{- fail "PDB minAvailable must be positive and less than the minimum web replicas. Disable disruptionBudget for single-replica development." }}
+{{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}-web
+spec:
+  minAvailable: {{ $min }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: web
+{{- end }}

@@ -63,6 +63,11 @@ def test_production_cycle(tmp_path, monkeypatch):
         output = client.get("/metrics", headers={"Authorization": "Bearer scrape"}).text
         assert 'thnm_stores_by_status{status="down"} 1.0' in output
         assert "thnm_open_incidents 1.0" in output
+        assert "thnm_db_pool_checked_out " in output
+        assert "thnm_db_pool_idle " in output
+        assert "thnm_http_request_duration_seconds_bucket" in output
+        assert 'thnm_http_requests_total{route="/health/ready",status="200"}' in output
+        assert "from_date" not in output
     path = create_backup()
     with SessionLocal.begin() as db:
         db.add(Store(store_code="TH002"))

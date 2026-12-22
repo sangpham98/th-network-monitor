@@ -1,0 +1,55 @@
+// Run in a single Alloy collector with access to the application namespace.
+discovery.kubernetes "thnm" {
+  role = "pod"
+  namespaces {
+    names = [sys.env("THNM_NAMESPACE")]
+  }
+  selectors {
+    role  = "pod"
+    label = "app.kubernetes.io/instance=" + sys.env("THNM_RELEASE")
+  }
+}
+
+discovery.relabel "thnm" {
+  targets = discovery.kubernetes.thnm.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    regex         = "web|worker"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "component"
+  }
+  rule {
+    target_label = "release"
+    replacement  = sys.env("THNM_RELEASE")
+  }
+}
+
+loki.source.kubernetes "thnm" {
+  targets    = discovery.relabel.thnm.output
+  forward_to = [loki.process.thnm.receiver]
+}
+
+loki.process "thnm" {
+  stage.replace {
+    expression = "api\\.telegram\\.org/bot([^/\\s]+)"
+    replace    = "[REDACTED]"
+  }
+  stage.replace {
+    expression = "\\?([^ ]+) HTTP/"
+    replace    = "[REDACTED]"
+  }
+  forward_to = [loki.write.thnm.receiver]
+}
+
+loki.write "thnm" {
+  endpoint {
+    url = sys.env("LOKI_PUSH_URL")
+  }
+}

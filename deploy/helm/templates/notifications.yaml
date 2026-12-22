@@ -1,0 +1,49 @@
+{{- if or .Values.blackbox.enabled .Values.alertmanager.enabled }}
+{{- if not .Values.monitoring.enabled }}{{ fail "Enable monitoring before using Blackbox or Alertmanager" }}{{ end }}
+{{- end }}
+{{- if .Values.blackbox.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: {{ .Release.Name }}-icmp
+  labels: {release: {{ .Values.monitoring.release }}}
+spec:
+  jobName: {{ .Release.Name }}-icmp
+  interval: 60s
+  scrapeTimeout: 10s
+  module: {{ .Values.blackbox.module | quote }}
+  prober:
+    url: {{ required "Specify blackbox.prober host:port" .Values.blackbox.prober | quote }}
+  targets:
+    staticConfig:
+      static: {{ required "Specify authorized blackbox.targets" .Values.blackbox.targets | toJson }}
+      labels:
+        thnm_release: {{ .Release.Name | quote }}
+        thnm_namespace: {{ .Release.Namespace | quote }}
+{{- end }}
+{{- if .Values.alertmanager.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: {{ .Release.Name }}-alerts
+  labels: {release: {{ .Values.monitoring.release }}}
+spec:
+  route:
+    receiver: operations
+    groupBy: [namespace, alertname, thnm_release]
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 4h
+    matchers:
+      - name: thnm_release
+        value: {{ .Release.Name | quote }}
+        matchType: "="
+  receivers:
+    - name: operations
+      webhookConfigs:
+        - urlSecret:
+            name: {{ .Values.alertmanager.webhookSecret }}
+            key: url
+          sendResolved: true
+{{- end }}

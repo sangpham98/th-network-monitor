@@ -10,6 +10,9 @@ def configure_logging() -> None:
     level = getattr(logging, settings.log_level.upper(), logging.INFO)
     root = logging.getLogger()
     root.setLevel(level)
+    # HTTPX logs full request URLs, including the Telegram bot credential.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
     if not root.handlers:
         handler = logging.StreamHandler()

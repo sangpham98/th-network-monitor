@@ -5,7 +5,9 @@ kind: Deployment
 metadata:
   name: {{ $.Release.Name }}-{{ $role }}
 spec:
+  {{- if not (and (eq $role "web") $.Values.autoscaling.enabled) }}
   replicas: {{ index $.Values (printf "%sReplicas" $role) }}
+  {{- end }}
   selector:
     matchLabels: &labels
       app.kubernetes.io/instance: {{ $.Release.Name }}
@@ -14,6 +16,14 @@ spec:
     metadata:
       labels: *labels
     spec:
+      {{- if eq $role "web" }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: *labels
+      {{- end }}
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
       securityContext:

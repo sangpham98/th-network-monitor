@@ -1,0 +1,31 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- range $role := list "web" "worker" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $role }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      app.kubernetes.io/component: {{ $role }}
+  policyTypes:
+    - Ingress
+    {{- if ne $.Values.networkPolicy.egress nil }}
+    - Egress
+  egress: {{ $.Values.networkPolicy.egress | toJson }}
+    {{- end }}
+  {{- if eq $role "web" }}
+  ingress:
+    - ports: [{protocol: TCP, port: 8080}]
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "Specify ingressNamespace" $.Values.networkPolicy.ingressNamespace | quote }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "Specify monitoringNamespace" $.Values.networkPolicy.monitoringNamespace | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}

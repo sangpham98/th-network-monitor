@@ -1,0 +1,36 @@
+rule_files: [optional.yaml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{namespace="staging",service="thnm-web",pod="a"}'
+        values: '1 1 0 0 0 0 1'
+      - series: 'up{namespace="staging",service="thnm-web",pod="b"}'
+        values: '0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: THNMScrapeUnavailable
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: THNMScrapeUnavailable
+        exp_alerts:
+          - exp_labels: {namespace: staging, service: thnm-web, severity: critical, thnm_release: thnm}
+      - eval_time: 6m
+        alertname: THNMScrapeUnavailable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: THNMReferenceProbeFailed
+        exp_alerts:
+          - exp_labels: {namespace: staging, thnm_namespace: staging, thnm_release: thnm, instance: "192.0.2.1", severity: warning}
+  - interval: 1m
+    input_series:
+      - series: 'thnm_worker_last_success_timestamp_seconds{namespace="staging",service="thnm-web"}'
+        values: '0+0x13 840'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: THNMMonitorStalled
+        exp_alerts:
+          - exp_labels: {namespace: staging, service: thnm-web, severity: critical, thnm_release: thnm}
+      - eval_time: 14m
+        alertname: THNMMonitorStalled
+        exp_alerts: []

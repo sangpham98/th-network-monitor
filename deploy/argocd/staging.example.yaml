@@ -1,0 +1,27 @@
+# Replace revision, digest, sentinel and namespace before applying.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: thnm-staging
+  namespace: argocd
+spec:
+  project: thnm
+  source:
+    repoURL: https://github.com/sangpham98/th-network-monitor.git
+    targetRevision: REPLACE_WITH_REVIEWED_COMMIT
+    path: deploy/helm
+    helm:
+      releaseName: thnm-staging
+      valuesObject:
+        image: ghcr.io/sangpham98/th-network-monitor@sha256:REPLACE_WITH_DIGEST
+        sentinel: REPLACE_WITH_AUTHORIZED_GATEWAY
+        networkPolicy:
+          enabled: true
+        autoscaling:
+          enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: thnm-staging
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true

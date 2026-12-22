@@ -1,21 +1,44 @@
 import secrets
+from time import perf_counter
 
 from fastapi import APIRouter, Header, HTTPException, Response
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
+    Counter,
     Gauge,
+    Histogram,
     generate_latest,
 )
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.pool import QueuePool
 
 from app.config import settings
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models import Incident, Store, StoreStatus
 from monitor.worker import read_monitor_status
 
 router = APIRouter(include_in_schema=False)
+
+
+_http = CollectorRegistry()
+_requests = Counter("thnm_http_requests", "Requests by route and response code", ["route", "status"], registry=_http)
+_duration = Histogram("thnm_http_request_duration_seconds", "Time to response headers", ["route"], registry=_http)
+
+
+async def measure_requests(request, call_next):
+    start = perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        # Use route patterns only. Never export identifiers, query strings or file names.
+        route = getattr(request.scope.get("route"), "path", "unmatched")
+        _requests.labels(route, str(status)).inc()
+        _duration.labels(route).observe(perf_counter() - start)
 
 
 @router.get("/health/live")
@@ -67,4 +90,7 @@ def metrics(authorization: str = Header("")):
         ("telegram_failed", state.get("telegram_failed", 0), "Failures in last cycle"),
     ):
         Gauge("thnm_" + name, help_text, registry=registry).set(value)
-    return Response(generate_latest(registry), media_type=CONTENT_TYPE_LATEST)
+    if isinstance(engine.pool, QueuePool):
+        Gauge("thnm_db_pool_checked_out", "Web connections in use", registry=registry).set(engine.pool.checkedout())
+        Gauge("thnm_db_pool_idle", "Web connections available", registry=registry).set(engine.pool.checkedin())
+    return Response(generate_latest(registry) + generate_latest(_http), media_type=CONTENT_TYPE_LATEST)

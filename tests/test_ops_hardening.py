@@ -103,3 +103,20 @@ def test_bootstrap_clones_repo_and_runs_installer():
     assert "git -C \"$CHECKOUT_DIR\" pull --ff-only" in content
     assert "exec \"$CHECKOUT_DIR/scripts/install.sh\"" in content
     assert "https://*|http://*|git@*:*|ssh://*" in content
+
+
+def test_http_client_does_not_log_bot_url(monkeypatch, caplog):
+    import asyncio
+    import httpx
+    from alerts.telegram import send_telegram
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(settings, "telegram_bot_token", "dummy-sensitive-token")
+    monkeypatch.setattr(settings, "telegram_chat_id", "test")
+    transport = httpx.MockTransport(lambda request: httpx.Response(403, text="dummy-private-body"))
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(transport=transport, **kw))
+    configure_logging()
+    assert not asyncio.run(send_telegram("test"))
+    assert "status=403" in caplog.text
+    assert "dummy-sensitive-token" not in caplog.text
+    assert "dummy-private-body" not in caplog.text

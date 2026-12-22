@@ -22,6 +22,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="TH Network Monitor", lifespan=lifespan)
+app.middleware("http")(observability.measure_requests)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "web" / "static"), name="static")
 
 for module in (operations, dashboard, stores, imports, incidents, backups, observability):

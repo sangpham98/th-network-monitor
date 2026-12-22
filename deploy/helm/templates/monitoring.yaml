@@ -25,18 +25,31 @@ spec:
     - name: {{ .Release.Name }}.health
       rules:
         - alert: THNMScrapeUnavailable
-          expr: max(up{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"}) == 0 or absent(up{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"})
+          expr: max by(namespace,service) (up{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"}) == 0 or absent(up{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"})
           for: 3m
-          labels: {severity: critical}
+          labels: {thnm_release: "{{ .Release.Name }}", severity: critical}
         - alert: THNMMonitorStalled
           expr: time() - max by(namespace,service) (thnm_worker_last_success_timestamp_seconds{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"}) > 600
           for: 2m
-          labels: {severity: critical}
+          labels: {thnm_release: "{{ .Release.Name }}", severity: critical}
         - alert: THNMProbeError
           expr: max by(namespace,service) (thnm_monitor_failed{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"}) > 0
           for: 1m
-          labels: {severity: warning}
+          labels: {thnm_release: "{{ .Release.Name }}", severity: warning}
         - alert: THNMTelegramError
           expr: max by(namespace,service) (max_over_time(thnm_telegram_failed{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"}[5m])) > 0
-          labels: {severity: warning}
+          labels: {thnm_release: "{{ .Release.Name }}", severity: warning}
+{{- end }}
+{{- if and .Values.monitoring.enabled .Values.blackbox.enabled }}
+        {{- range $target := .Values.blackbox.targets }}
+        - alert: THNMReferenceProbeFailed
+          expr: >-
+            probe_success{thnm_release="{{ $.Release.Name }}",thnm_namespace="{{ $.Release.Namespace }}",instance={{ $target | quote }}} == 0
+            or absent(probe_success{thnm_release="{{ $.Release.Name }}",thnm_namespace="{{ $.Release.Namespace }}",instance={{ $target | quote }}})
+          for: 3m
+          labels:
+            namespace: {{ $.Release.Namespace | quote }}
+            thnm_release: {{ $.Release.Name | quote }}
+            severity: warning
+        {{- end }}
 {{- end }}

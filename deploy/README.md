@@ -65,3 +65,78 @@ Khi dùng registry riêng, cấu hình imagePullSecrets cho ServiceAccount mặc
    Helm không đảo migration. Nếu không tương thích, dừng ghi, khôi phục PITR
    sang DB riêng, kiểm tra dữ liệu, đổi Secret và triển khai lại image phù hợp.
    Kiểm thử khôi phục trước khi tiếp nhận dữ liệu thật.
+
+## Chart 1.1 • triển khai có kiểm soát
+
+- PDB mặc định yêu cầu ít nhất một web Pod sẵn sàng khi thực hiện eviction.
+  Nếu chỉ dùng một replica để phát triển, đặt disruptionBudget.enabled=false.
+  Quy tắc phân tán theo hostname là ưu tiên mềm, cần kiểm tra node thực tế.
+- Bật autoscaling.enabled sau khi kiểm tra Metrics Server bằng kubectl top pods.
+  HPA điều khiển riêng web ở mức 2–6 Pod, đích CPU 70% của request, giảm tải
+  sau cửa sổ 300 giây. Khi bật, Helm bỏ trường replicas của web. Kiểm tra
+  số kết nối PostgreSQL tối đa trước khi tăng maxReplicas. Worker vẫn chạy
+  tuần tự theo khóa chung. Tránh thay đổi cấu hình HPA giữa giờ cao điểm.
+- networkPolicy.enabled mặc định tắt. Kiểm tra CNI có thực thi NetworkPolicy.
+  Đặt ingressNamespace và monitoringNamespace trong networkPolicy theo cụm
+  trước khi bật. Chỉ hai namespace này được phép đến web TCP 8080 theo
+  policy của chart. Worker không nhận kết nối vào. Kiểm tra thêm các policy
+  cho phép khác vì chúng có hiệu lực cộng dồn. Job migration đứng ngoài
+  selector này. Trong namespace có default deny, cấp riêng DNS và DB cho Job.
+- networkPolicy.egress mặc định null giữ nguyên chính sách đi ra. Giá trị []
+  cô lập egress theo policy này, có thể làm mất kết nối DB. Dùng danh sách
+  NetworkPolicyEgressRule theo hạ tầng thực. Kiểm thử DNS, DB, Telegram,
+  gateway và ICMP trước khi áp dụng. Hành vi ICMP tùy CNI.
+
+## Giám sát tùy chọn
+
+Chart tham chiếu các dịch vụ đã có. Mẫu dưới dùng địa chỉ tài liệu, phải thay
+bằng đích nội bộ được phép. Chỉ đo đường tham chiếu để tránh tạo sự cố trùng.
+
+```yaml
+blackbox:
+  enabled: true
+  prober: blackbox-exporter.monitoring.svc:9115
+  module: icmp
+  targets: ["192.0.2.1"]
+alertmanager:
+  enabled: true
+  webhookSecret: thnm-alert-webhook
+```
+
+1. Cấp quyền ping cho Blackbox Exporter và giới hạn truy cập prober. Kiểm tra
+   CRD Probe, probeSelector và probeNamespaceSelector. Xác minh mỗi target có
+   probe_success với instance bằng địa chỉ cấu hình. Thiếu kết quả hoặc lỗi
+   liên tục ba phút sẽ kích hoạt THNMReferenceProbeFailed.
+2. Tạo Secret webhook trong namespace ứng dụng với khóa url chứa HTTPS URL
+   của dịch vụ nhận webhook chuẩn Alertmanager. Cần CRD AlertmanagerConfig
+   v1alpha1 và selector đọc được cấu hình. Kiểm tra nhãn release, namespace,
+   thnm_release. Diễn tập cả firing và resolved trong kênh thử. Không dùng URL
+   Telegram Bot API trực tiếp cho webhook này.
+3. Nạp deploy/observability/thnm.alloy vào một Alloy collector. Truyền
+   THNM_NAMESPACE, THNM_RELEASE và LOKI_PUSH_URL của gateway Loki tin cậy.
+   Cấp quyền list/watch/get pods và get pods/log trong namespace này. Kiểm tra
+   LogQL `{namespace="thnm",release="thnm",component="worker"}`. Kiểm soát
+   truy cập, lưu giữ và che dữ liệu nhạy cảm trước khi mở cho NOC.
+4. Nhập lại deploy/grafana.json. Bốn panel bổ sung hiển thị tốc độ yêu cầu
+   theo mã HTTP, p95 đến lúc có response headers và số kết nối PostgreSQL
+   đang dùng/chờ theo từng web Pod. SQLite không có hai chỉ số pool.
+   Bộ đếm HTTP dùng mẫu route, không dùng mã cửa hàng hoặc query string.
+   Các panel rate cần nhiều lần scrape và có lưu lượng.
+
+## CI và đưa phiên bản lên staging
+
+- Push và PR chỉ xác minh. Sau khi rà soát và merge vào main, thiết lập
+  environment staging-release có required reviewers, cấp quyền packages:write
+  cho release và chỉ cho phép main. Dùng Run workflow trên main. Job tạo
+  image theo SHA, quét Trivy và dừng khi có HIGH/CRITICAL hoặc quét lỗi.
+  GHCR chỉ nhận image sau khi vượt qua bước quét. Ghi lại digest ở Job Summary.
+- Chuẩn bị AppProject thnm giới hạn repo và namespace thnm-staging. Cấu hình
+  quyền đọc repo/registry riêng nếu cần. Sao chép deploy/argocd/staging.example.yaml,
+  thay commit, digest, gateway, namespace và các selector theo cụm. Dùng cùng
+  tên Application và Helm release. Kiểm tra diff và chạy Sync thủ công.
+  Xác minh hook Alembic chạy trước web/worker, sau đó nghiệm thu như trên.
+  Mẫu không tự đồng bộ, không tự xóa tài nguyên và chưa bật Ingress.
+- integration/test_scale.py dùng schema ngẫu nhiên tạm trên thnm_test và
+  xóa đúng schema đó khi kết thúc. Hai cỡ 500 và 1.000 cửa hàng được mô phỏng
+  qua ba vòng, 10% mất WAN rồi phục hồi. Kết quả chỉ đo xử lý ứng dụng và DB,
+  không đại diện cho ICMP thật, người dùng đồng thời hay năng lực cụm.

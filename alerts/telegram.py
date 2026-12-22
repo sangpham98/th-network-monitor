@@ -31,12 +31,11 @@ async def send_telegram(message: str) -> bool:
                 response = await client.post(url, json=payload)
             if not response.is_success:
                 logger.warning(
-                    "telegram send failed status=%s fallback=%s body=%r",
+                    "telegram send failed status=%s fallback=%s",
                     response.status_code,
                     used_fallback,
-                    response.text[:500],
                 )
             return response.is_success
-        except httpx.HTTPError:
-            logger.exception("telegram send failed due to httpx error")
+        except httpx.HTTPError as exc:
+            logger.warning("telegram send failed: %s", type(exc).__name__)
             return False
