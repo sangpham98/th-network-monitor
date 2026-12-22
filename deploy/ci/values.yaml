@@ -1,0 +1,17 @@
+# Single-node disposable K3s only. No live store inventory.
+image: thnm:ci
+sentinel: 127.0.0.1
+interval: 5
+monitoring:
+  enabled: false
+networkPolicy:
+  enabled: true
+  ingressNamespace: kube-system
+  monitoringNamespace: monitoring
+autoscaling:
+  enabled: true
+ingress:
+  enabled: true
+  host: thnm.test
+  className: traefik
+  tlsSecret: thnm-tls

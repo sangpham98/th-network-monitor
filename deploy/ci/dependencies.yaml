@@ -1,0 +1,61 @@
+# K3s local-path is only used on a disposable single node.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: thnm-data
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  selector: {app: ci-postgres}
+  ports:
+    - {port: 5432}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ci-postgres}
+  template:
+    metadata:
+      labels: {app: ci-postgres}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          env:
+            - {name: POSTGRES_USER, value: thnm}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: ci-postgres, key: password}
+          readinessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -U, thnm]
+            periodSeconds: 3
+          volumeMounts:
+            - {name: pgdata, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - name: pgdata
+          emptyDir: {}

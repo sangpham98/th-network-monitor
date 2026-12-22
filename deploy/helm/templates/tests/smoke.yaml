@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-smoke
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: smoke
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    argocd.argoproj.io/hook: Skip
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 90
+  automountServiceAccountToken: false
+  securityContext:
+    runAsUser: 10001
+    runAsNonRoot: true
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: check
+      image: {{ .Values.image | quote }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {memory: 128Mi}
+      command: ["python", "-c"]
+      args:
+        - |
+          import httpx
+          with httpx.Client(base_url="http://{{ .Release.Name }}-web", trust_env=False, timeout=8) as client:
+              for path, expected in [("/health/live", 200), ("/health/ready", 200),
+                                     ("/login", 200), ("/", 303), ("/metrics", 401)]:
+                  response = client.get(path)
+                  print(path, response.status_code, flush=True)
+                  if response.status_code != expected:
+                      raise SystemExit("Unexpected HTTP status")
+                  if path == "/login" and "TH Network Monitor" not in response.text:
+                      raise SystemExit("Unexpected login page")

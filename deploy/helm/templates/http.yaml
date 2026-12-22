@@ -25,10 +25,12 @@ spec:
     - host: {{ .Values.ingress.host | quote }}
       http:
         paths:
-          - path: /
-            pathType: Prefix
+          {{- range $path := list "/" "/login" "/logout" "/static" "/stores" "/import" "/incidents" "/backups" "/api" "/monitor" "/telegram" }}
+          - path: {{ $path | quote }}
+            pathType: {{ ternary "Exact" "Prefix" (eq $path "/") }}
             backend:
               service:
-                name: {{ .Release.Name }}-web
+                name: {{ $.Release.Name }}-web
                 port: {name: http}
+          {{- end }}
 {{- end }}

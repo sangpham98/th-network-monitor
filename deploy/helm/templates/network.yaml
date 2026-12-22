@@ -20,6 +20,10 @@ spec:
   ingress:
     - ports: [{protocol: TCP, port: 8080}]
       from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+              app.kubernetes.io/component: smoke
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ required "Specify ingressNamespace" $.Values.networkPolicy.ingressNamespace | quote }}

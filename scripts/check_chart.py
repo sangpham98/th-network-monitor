@@ -73,3 +73,18 @@ queries = [
 ]
 assert len(queries) == 10
 Path("/tmp/thnm-dashboard.yaml").write_text(yaml.safe_dump({"groups": [{"name": "queries", "rules": queries}]}))
+
+paths = optional["Ingress", "thnm"]["rules"][0]["http"]["paths"]
+assert {p["path"] for p in paths if p["pathType"] == "Exact"} == {"/"}
+for private in ("/metrics", "/health/ready", "/health/live", "/docs", "/openapi.json"):
+    assert not any(private.startswith(p["path"]) for p in paths if p["pathType"] == "Prefix")
+assert optional["Deployment", "thnm-web"]["strategy"]["rollingUpdate"]["maxUnavailable"] == 0
+assert optional["Pod", "thnm-smoke"]["automountServiceAccountToken"] is False
+assert optional["NetworkPolicy", "thnm-web"]["ingress"][0]["from"][0]["podSelector"]["matchLabels"] == {
+    "app.kubernetes.io/instance": "thnm",
+    "app.kubernetes.io/component": "smoke",
+}
+ci = render(yaml.safe_load(Path("deploy/ci/values.yaml").read_text()))
+assert ci["Ingress", "thnm"]["tls"][0]["hosts"] == ["thnm.test"]
+for obj in yaml.safe_load_all(Path("deploy/ci/dependencies.yaml").read_text()):
+    kubernetes_validate.validate(obj, "1.32.0", strict=True)
