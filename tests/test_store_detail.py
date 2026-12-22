@@ -5,10 +5,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app import auth
-import app.main as main_module
+import app.views as main_module
 from app.config import settings
 from app.database import Base, get_db
-from app.main import app, display_overall_status, display_tunnel_status, display_wan_status
+from app.main import app
+from app.views import display_overall_status, display_tunnel_status, display_wan_status
 from app.models import Incident, Store, StoreStatus
 
 

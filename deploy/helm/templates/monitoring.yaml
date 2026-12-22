@@ -1,0 +1,42 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels: {release: {{ .Values.monitoring.release }}}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  endpoints:
+    - port: http
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials: {name: {{ .Values.secretName }}, key: METRICS_TOKEN}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}
+  labels: {release: {{ .Values.monitoring.release }}}
+spec:
+  groups:
+    - name: {{ .Release.Name }}.health
+      rules:
+        - alert: THNMScrapeUnavailable
+          expr: max(up{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"}) == 0 or absent(up{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"})
+          for: 3m
+          labels: {severity: critical}
+        - alert: THNMMonitorStalled
+          expr: time() - max by(namespace,service) (thnm_worker_last_success_timestamp_seconds{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"}) > 600
+          for: 2m
+          labels: {severity: critical}
+        - alert: THNMProbeError
+          expr: max by(namespace,service) (thnm_monitor_failed{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"}) > 0
+          for: 1m
+          labels: {severity: warning}
+        - alert: THNMTelegramError
+          expr: max by(namespace,service) (max_over_time(thnm_telegram_failed{namespace="{{ .Release.Namespace }}",service="{{ .Release.Name }}-web"}[5m])) > 0
+          labels: {severity: warning}
+{{- end }}

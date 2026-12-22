@@ -1,0 +1,16 @@
+image: ""
+secretName: thnm-runtime
+# Existing shared ReadWriteMany claim for upload previews and logical backups
+claimName: thnm-data
+sentinel: ""
+webReplicas: 2
+workerReplicas: 1
+interval: 30
+monitoring:
+  enabled: true
+  release: kube-prometheus-stack
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  tlsSecret: ""

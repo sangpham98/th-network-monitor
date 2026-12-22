@@ -1,0 +1,11 @@
+**
+!requirements.txt
+!app/
+!monitor/
+!web/
+!alerts/
+!importers/
+!alembic.ini
+!migrations/
+**/__pycache__
+**/*.pyc

@@ -1,18 +1,23 @@
 import asyncio
 import json
 import logging
+import time
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from filelock import Timeout, FileLock
+from filelock import FileLock, Timeout
 
 from alerts.telegram import send_telegram
-from app.config import settings
-from app.database import SessionLocal, init_db
+from app.config import settings, validate_runtime
+from app.database import IS_SQLITE, SessionLocal, init_db
 from app.logging_config import configure_logging
-from app.models import Incident, Store, StoreStatus
+from app.models import Incident, MonitorState, Store
 from monitor.checker import check_wan, ping_host
-from monitor.status_engine import format_current_incidents_summary, update_status_and_incident
+from monitor.coordination import busy, round_lock
+from monitor.status_engine import (
+    format_current_incidents_summary,
+    update_status_and_incident,
+)
 
 LOCK_PATH = settings.data_dir / "monitor.lock"
 STATUS_PATH = settings.data_dir / "monitor_status.json"
@@ -34,6 +39,14 @@ def _chunks(items: list[tuple[int, str | None, str | None]], size: int):
 
 
 def _write_monitor_status(payload: dict):
+    if not IS_SQLITE:
+        with SessionLocal.begin() as db:
+            row = db.get(MonitorState, 1, with_for_update=True)
+            if row is None:
+                row = MonitorState(id=1, payload="{}")
+                db.add(row)
+            row.payload = json.dumps(json.loads(row.payload) | payload)
+        return
     existing = read_monitor_status()
     existing.update(payload)
     STATUS_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -43,6 +56,10 @@ def _write_monitor_status(payload: dict):
 
 
 def read_monitor_status() -> dict:
+    if not IS_SQLITE:
+        with SessionLocal() as db:
+            row = db.get(MonitorState, 1)
+            return json.loads(row.payload) if row else {}
     try:
         return json.loads(STATUS_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -52,15 +69,9 @@ def read_monitor_status() -> dict:
 async def check_store(store_id: int, wan_dns: str | None, ip_tunnel: str | None):
     wan_target = _target_or_none(wan_dns)
     tunnel_target = _target_or_none(ip_tunnel)
-    wan_ok = (
-        await check_wan(wan_target, settings.ping_timeout_seconds, PING_PACKET_COUNT)
-        if wan_target
-        else None
-    )
+    wan_ok = await check_wan(wan_target, settings.ping_timeout_seconds, PING_PACKET_COUNT) if wan_target else None
     tunnel_ok = (
-        await ping_host(tunnel_target, settings.ping_timeout_seconds, PING_PACKET_COUNT)
-        if tunnel_target
-        else None
+        await ping_host(tunnel_target, settings.ping_timeout_seconds, PING_PACKET_COUNT) if tunnel_target else None
     )
     return store_id, wan_ok, tunnel_ok
 
@@ -184,6 +195,7 @@ async def _run_once_locked():
         }
     )
     checked = 0
+    errors = 0
     for batch_number, batch in enumerate(_chunks(store_targets, STORE_BATCH_SIZE), start=1):
         _write_monitor_status(
             {
@@ -196,8 +208,21 @@ async def _run_once_locked():
             }
         )
         results = await asyncio.gather(
-            *(check_store(store_id, wan_dns, ip_tunnel) for store_id, wan_dns, ip_tunnel in batch)
+            *(check_store(store_id, wan_dns, ip_tunnel) for store_id, wan_dns, ip_tunnel in batch),
+            return_exceptions=True,
         )
+        valid = []
+        for target, outcome in zip(batch, results):
+            if isinstance(outcome, (RuntimeError, OSError, ValueError)):
+                logger.warning("Probe execution error store_id=%s: %s", target[0], outcome)
+                errors += 1
+            elif isinstance(outcome, BaseException):
+                raise outcome
+            else:
+                valid.append(outcome)
+        results = valid
+        if settings.probe_sentinel and not await ping_host(settings.probe_sentinel, 2, 2):
+            raise RuntimeError("Network sentinel unreachable, batch not applied")
         checked += len(results)
         _apply_batch_results(results)
         _write_monitor_status(
@@ -213,7 +238,11 @@ async def _run_once_locked():
 
     db = SessionLocal()
     try:
-        summary_slot = _due_telegram_summary_slot() if settings.telegram_bot_token and settings.telegram_chat_id else None
+        if errors:
+            raise RuntimeError(f"{errors} probe executions failed, summary withheld")
+        summary_slot = (
+            _due_telegram_summary_slot() if settings.telegram_bot_token and settings.telegram_chat_id else None
+        )
         summary_events = []
         telegram_sent = 0
         telegram_failed = 0
@@ -258,6 +287,8 @@ async def _run_once_locked():
 
 
 def monitor_is_running() -> bool:
+    if not IS_SQLITE:
+        return busy()
     LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
     lock = FileLock(str(LOCK_PATH), timeout=0)
     try:
@@ -268,6 +299,25 @@ def monitor_is_running() -> bool:
 
 
 async def run_once():
+    if not IS_SQLITE:
+        with round_lock() as acquired:
+            if not acquired:
+                return {"status": "skipped", "reason": "monitor already running"}
+            start = time.monotonic()
+            try:
+                result = await _run_once_locked()
+            except Exception:
+                _write_monitor_status({"running": False, "failed": True})
+                raise
+            _write_monitor_status(
+                {
+                    "last_success": time.time(),
+                    "duration": time.monotonic() - start,
+                    "failed": False,
+                    "telegram_failed": result["send_failed"] + result["mark_failed"],
+                }
+            )
+            return result
     LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
     lock = FileLock(str(LOCK_PATH), timeout=0)
     try:
@@ -278,6 +328,7 @@ async def run_once():
 
 
 async def run_forever():
+    validate_runtime()
     configure_logging()
     init_db()
     while True:
@@ -297,6 +348,7 @@ async def run_forever():
                 )
         except Exception:
             logger.exception("monitor error")
+        await asyncio.sleep(max(1, settings.monitor_interval_seconds))
 
 
 if __name__ == "__main__":

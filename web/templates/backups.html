@@ -1,23 +1,23 @@
 {% extends 'base.html' %}
 {% block content %}
 <div class="page-header">
-  <h1>SQLite Backups</h1>
+  <h1>{{ backend }} Backups</h1>
 </div>
 
 {% if request.query_params.get('created') == '1' %}<div class="alert">Backup created.</div>{% endif %}
 {% if request.query_params.get('deleted') == '1' %}<div class="alert">Backup deleted.</div>{% endif %}
 {% if request.query_params.get('restored') == '1' %}<div class="alert">Restore complete. Pre-restore backup: {{ request.query_params.get('pre_restore','') }}</div>{% endif %}
-{% if request.query_params.get('unsupported') == '1' %}<div class="alert">SQLite DB file is not available for this action.</div>{% endif %}
+{% if request.query_params.get('unsupported') == '1' %}<div class="alert">Action unavailable. Check the schema revision and stop the worker before restoring.</div>{% endif %}
 
 <section class="card">
   <h2>Current database</h2>
   {% if db_path %}
-  <p><strong>SQLite DB:</strong> <span class="path-text">{{ db_path }}</span></p>
+  <p><strong>{{ backend }} DB:</strong> <span class="path-text">{{ db_path }}</span></p>
   <form method="post" action="/backups/create">
     <button class="btn" type="submit">Create manual backup</button>
   </form>
   {% else %}
-  <p class="alert">Backup/restore UI supports SQLite only.</p>
+  <p class="alert">Database unavailable.</p>
   {% endif %}
 </section>
 
@@ -59,5 +59,5 @@
   </div>
 </section>
 
-<p class="hint">Restore creates a pre-restore backup before replacing the active SQLite DB.</p>
+<p class="hint">Restore creates a pre-restore backup before replacing the active data.</p>
 {% endblock %}

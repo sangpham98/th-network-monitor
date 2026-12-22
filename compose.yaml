@@ -1,0 +1,49 @@
+# Local development stack, bound only to loopback.
+x-app: &app
+  image: thnm:dev
+  build: .
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  sysctls:
+    net.ipv4.ping_group_range: "10001 10001"
+  environment:
+    DATABASE_URL: postgresql+psycopg://thnm:${THNM_DB_PASSWORD:?set a URL-safe password}@db/thnm
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?required}
+    SESSION_SECRET: ${SESSION_SECRET:?required}
+    METRICS_TOKEN: ${METRICS_TOKEN:?required}
+    GEOCODING_ENABLED: "false"
+    PROBE_SENTINEL: 127.0.0.1
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${THNM_DB_PASSWORD:?required}
+      POSTGRES_USER: thnm
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "thnm"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    <<: *app
+    ports: ["127.0.0.1:8088:8080"]
+    volumes: [files:/data]
+  worker:
+    <<: *app
+    command: ["python", "-m", "monitor.worker"]
+volumes:
+  pgdata:
+  files:

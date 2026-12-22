@@ -71,3 +71,10 @@ class Incident(Base):
     last_reminder_at: Mapped[datetime | None] = mapped_column(DateTime)
     reminder_count: Mapped[int] = mapped_column(Integer, default=0)
     detail: Mapped[str | None] = mapped_column(Text)
+
+
+class MonitorState(Base):
+    __tablename__ = "monitor_state"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payload: Mapped[str] = mapped_column(Text)

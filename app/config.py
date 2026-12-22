@@ -9,6 +9,9 @@ ENV_FILE = Path(os.environ.get("THNM_ENV_FILE", BASE_DIR / ".env"))
 
 
 class Settings(BaseSettings):
+    production: bool = False
+    metrics_token: str = ""
+    probe_sentinel: str = ""
     app_host: str = "0.0.0.0"
     app_port: int = 8080
     database_url: str = "sqlite:///./data/network_monitor.db"
@@ -37,3 +40,15 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def validate_runtime():
+    if settings.production:
+        if not settings.database_url.startswith("postgresql+psycopg://"):
+            raise RuntimeError("Production requires PostgreSQL with psycopg")
+        if not settings.auth_enabled or len(settings.admin_password) < 12 or len(settings.session_secret) < 32:
+            raise RuntimeError("Production requires authentication and strong credentials")
+        if len(settings.metrics_token) < 32:
+            raise RuntimeError("Configure a metrics token of at least 32 characters")
+        if not settings.probe_sentinel:
+            raise RuntimeError("Configure a reliable ICMP sentinel on the monitored network")

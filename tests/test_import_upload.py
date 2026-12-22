@@ -1,4 +1,4 @@
-from app.main import _safe_upload_name
+from app.routes.imports import _safe_upload_name
 
 
 def test_safe_upload_name_strips_path_traversal():

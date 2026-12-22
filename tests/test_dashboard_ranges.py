@@ -8,8 +8,9 @@ from sqlalchemy.pool import StaticPool
 from app import auth
 from app.config import settings
 from app.database import Base, get_db
-import app.main as main_module
-from app.main import app, dashboard_time_filter
+import app.routes.dashboard as main_module
+from app.main import app
+from app.routes.dashboard import dashboard_time_filter
 from app.models import Incident, Store, StoreStatus
 
 

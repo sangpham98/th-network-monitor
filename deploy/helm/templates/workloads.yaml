@@ -1,0 +1,73 @@
+{{- range $role := list "web" "worker" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $role }}
+spec:
+  replicas: {{ index $.Values (printf "%sReplicas" $role) }}
+  selector:
+    matchLabels: &labels
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      app.kubernetes.io/component: {{ $role }}
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+        sysctls:
+          - name: net.ipv4.ping_group_range
+            value: "10001 10001"
+      containers:
+        - name: {{ $role }}
+          image: {{ required "Set image to a published image digest" $.Values.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          envFrom:
+            - secretRef: {name: {{ $.Values.secretName }}}
+          env:
+            - {name: PRODUCTION, value: "true"}
+            - {name: AUTH_ENABLED, value: "true"}
+            - {name: DATA_DIR, value: /data}
+            - {name: GEOCODING_ENABLED, value: "false"}
+            - {name: MONITOR_INTERVAL_SECONDS, value: {{ $.Values.interval | quote }}}
+            - {name: PROBE_SENTINEL, value: {{ required "Set sentinel to a reachable ICMP gateway" $.Values.sentinel | quote }}}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          {{- if eq $role "web" }}
+            - {name: data, mountPath: /data}
+          ports:
+            - {name: http, containerPort: 8080}
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            failureThreshold: 30
+            periodSeconds: 3
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            timeoutSeconds: 6
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            timeoutSeconds: 3
+          {{- else }}
+          command: ["python", "-m", "monitor.worker"]
+          {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        {{- if eq $role "web" }}
+        - name: data
+          persistentVolumeClaim: {claimName: {{ $.Values.claimName }}}
+        {{- end }}
+{{- end }}

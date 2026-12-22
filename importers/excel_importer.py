@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from app.backups import create_sqlite_backup
+from app.backups import create_backup
 from app.models import Store
 from app.store_utils import (
     IMPORT_FIELDS,
@@ -73,11 +73,11 @@ def parse_excel(path: Path):
     return rows, errors, present_fields
 
 
-def backup_sqlite_db_if_needed(valid_rows: int) -> str | None:
+def backup_db_if_needed(valid_rows: int) -> str | None:
     if valid_rows <= BACKUP_THRESHOLD_ROWS:
         return None
 
-    backup_path = create_sqlite_backup("import")
+    backup_path = create_backup("import")
     return str(backup_path) if backup_path else None
 
 
@@ -158,7 +158,7 @@ def import_excel(db, path: Path):
     created = updated = 0
     skipped_blank_fields = 0
     skipped_missing_column_fields = 0
-    backup_path = backup_sqlite_db_if_needed(len(rows))
+    backup_path = backup_db_if_needed(len(rows))
 
     for parsed in rows:
         item = parsed["data"]

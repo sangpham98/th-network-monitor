@@ -13,6 +13,8 @@ if settings.database_url in {"sqlite://", "sqlite:///:memory:"}:
     engine_kwargs["poolclass"] = StaticPool
 elif IS_SQLITE:
     engine_kwargs["poolclass"] = NullPool
+else:
+    engine_kwargs.update(pool_pre_ping=True, connect_args={"connect_timeout": 5})
 engine = create_engine(settings.database_url, **engine_kwargs)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
@@ -96,5 +98,9 @@ def run_sqlite_migrations():
 def init_db():
     from app import models  # noqa: F401
 
+    if not IS_SQLITE:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT id FROM monitor_state LIMIT 1"))
+        return
     Base.metadata.create_all(bind=engine)
     run_sqlite_migrations()

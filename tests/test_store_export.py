@@ -10,7 +10,8 @@ from sqlalchemy.pool import StaticPool
 from app import auth
 from app.config import settings
 from app.database import Base, get_db
-from app.main import app, build_store_timelines
+from app.main import app
+from app.routes.stores import build_store_timelines
 from app.models import Incident, Store, StoreStatus
 
 

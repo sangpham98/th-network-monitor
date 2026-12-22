@@ -84,7 +84,7 @@ def test_import_preview_redirects_to_login_when_unauthenticated(monkeypatch, tmp
 
 def test_preview_does_not_commit_and_shows_counts(monkeypatch, tmp_path):
     configure_auth(monkeypatch)
-    monkeypatch.setattr("app.main.PREVIEW_DIR", tmp_path)
+    monkeypatch.setattr("app.routes.imports.PREVIEW_DIR", tmp_path)
     db = make_db_override()
     client = authed_client()
 
@@ -104,7 +104,7 @@ def test_preview_does_not_commit_and_shows_counts(monkeypatch, tmp_path):
 
 def test_confirm_applies_import_and_deletes_pending_file(monkeypatch, tmp_path):
     configure_auth(monkeypatch)
-    monkeypatch.setattr("app.main.PREVIEW_DIR", tmp_path)
+    monkeypatch.setattr("app.routes.imports.PREVIEW_DIR", tmp_path)
     db = make_db_override()
     client = authed_client()
     preview_response = client.post(
@@ -126,7 +126,7 @@ def test_confirm_applies_import_and_deletes_pending_file(monkeypatch, tmp_path):
 
 def test_cancel_deletes_pending_file_without_commit(monkeypatch, tmp_path):
     configure_auth(monkeypatch)
-    monkeypatch.setattr("app.main.PREVIEW_DIR", tmp_path)
+    monkeypatch.setattr("app.routes.imports.PREVIEW_DIR", tmp_path)
     db = make_db_override()
     client = authed_client()
     preview_response = client.post(
@@ -148,7 +148,7 @@ def test_cancel_deletes_pending_file_without_commit(monkeypatch, tmp_path):
 
 def test_invalid_preview_token_returns_404(monkeypatch, tmp_path):
     configure_auth(monkeypatch)
-    monkeypatch.setattr("app.main.PREVIEW_DIR", tmp_path)
+    monkeypatch.setattr("app.routes.imports.PREVIEW_DIR", tmp_path)
     make_db_override()
     client = authed_client()
 
@@ -160,7 +160,7 @@ def test_invalid_preview_token_returns_404(monkeypatch, tmp_path):
 
 def test_post_import_alias_previews_without_commit(monkeypatch, tmp_path):
     configure_auth(monkeypatch)
-    monkeypatch.setattr("app.main.PREVIEW_DIR", tmp_path)
+    monkeypatch.setattr("app.routes.imports.PREVIEW_DIR", tmp_path)
     db = make_db_override()
     client = authed_client()
 

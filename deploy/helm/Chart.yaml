@@ -1,0 +1,4 @@
+apiVersion: v2
+name: th-network-monitor
+description: TH network inventory, probes and incidents
+version: 1.0.0

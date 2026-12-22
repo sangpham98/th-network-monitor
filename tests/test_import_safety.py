@@ -158,7 +158,7 @@ def test_large_import_creates_sqlite_backup(tmp_path, monkeypatch):
     monkeypatch.setattr(backups.settings, "database_url", f"sqlite:///{db_file}")
     monkeypatch.setattr(backups.settings, "data_dir", tmp_path)
 
-    backup_path = excel_importer.backup_sqlite_db_if_needed(51)
+    backup_path = excel_importer.backup_db_if_needed(51)
 
     assert backup_path is not None
     assert Path(backup_path).exists()
@@ -171,6 +171,6 @@ def test_small_import_does_not_create_backup(tmp_path, monkeypatch):
     monkeypatch.setattr(backups.settings, "database_url", f"sqlite:///{db_file}")
     monkeypatch.setattr(backups.settings, "data_dir", tmp_path)
 
-    backup_path = excel_importer.backup_sqlite_db_if_needed(50)
+    backup_path = excel_importer.backup_db_if_needed(50)
 
     assert backup_path is None

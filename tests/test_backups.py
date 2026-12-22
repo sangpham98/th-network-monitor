@@ -23,11 +23,11 @@ def configure_paths(monkeypatch, tmp_path):
     backup_path.mkdir()
     monkeypatch.setattr(settings, "database_url", f"sqlite:///{db_path}")
     monkeypatch.setattr("app.backups.backup_dir", lambda: backup_path)
-    monkeypatch.setattr("app.main.list_backups", __import__("app.backups", fromlist=["list_backups"]).list_backups)
-    monkeypatch.setattr("app.main.resolve_backup", __import__("app.backups", fromlist=["resolve_backup"]).resolve_backup)
-    monkeypatch.setattr("app.main.create_sqlite_backup", __import__("app.backups", fromlist=["create_sqlite_backup"]).create_sqlite_backup)
-    monkeypatch.setattr("app.main.restore_sqlite_backup", __import__("app.backups", fromlist=["restore_sqlite_backup"]).restore_sqlite_backup)
-    monkeypatch.setattr("app.main.sqlite_db_path", __import__("app.backups", fromlist=["sqlite_db_path"]).sqlite_db_path)
+    monkeypatch.setattr("app.routes.backups.list_backups", __import__("app.backups", fromlist=["list_backups"]).list_backups)
+    monkeypatch.setattr("app.routes.backups.resolve_backup", __import__("app.backups", fromlist=["resolve_backup"]).resolve_backup)
+    monkeypatch.setattr("app.routes.backups.create_backup", __import__("app.backups", fromlist=["create_backup"]).create_backup)
+    monkeypatch.setattr("app.routes.backups.restore_backup", __import__("app.backups", fromlist=["restore_backup"]).restore_backup)
+    monkeypatch.setattr("app.routes.backups.sqlite_db_path", __import__("app.backups", fromlist=["sqlite_db_path"]).sqlite_db_path)
     return db_path, backup_path
 
 
@@ -126,15 +126,15 @@ def test_backup_path_traversal_returns_404(monkeypatch, tmp_path):
     assert response.status_code == 404
 
 
-def test_non_sqlite_provider_disables_actions(monkeypatch):
+def test_unknown_provider_disables_actions(monkeypatch):
     configure_auth(monkeypatch)
-    monkeypatch.setattr(settings, "database_url", "postgresql://example/db")
+    monkeypatch.setattr(settings, "database_url", "mysql://example/db")
     client = authed_client()
 
     page = client.get("/backups")
     create = client.post("/backups/create", follow_redirects=False)
 
     assert page.status_code == 200
-    assert "supports SQLite only" in page.text
+    assert "Database unavailable" in page.text
     assert create.status_code == 303
     assert create.headers["location"] == "/backups?unsupported=1"

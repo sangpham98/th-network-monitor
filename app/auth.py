@@ -90,6 +90,7 @@ def set_login_cookie(response, username: str):
         value=create_session_token(username),
         max_age=settings.session_max_age_seconds,
         httponly=True,
+        secure=settings.production,
         samesite="lax",
     )
 
@@ -98,5 +99,6 @@ def clear_login_cookie(response):
     response.delete_cookie(
         key=settings.session_cookie_name,
         httponly=True,
+        secure=settings.production,
         samesite="lax",
     )
