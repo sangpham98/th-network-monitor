@@ -140,3 +140,53 @@ alertmanager:
   xóa đúng schema đó khi kết thúc. Hai cỡ 500 và 1.000 cửa hàng được mô phỏng
   qua ba vòng, 10% mất WAN rồi phục hồi. Kết quả chỉ đo xử lý ứng dụng và DB,
   không đại diện cho ICMP thật, người dùng đồng thời hay năng lực cụm.
+
+## Phase 4 • nghiệm thu chart 1.2
+
+Workflow THNM validation có job kubernetes chạy song song với verify. Cả hai
+phải đạt trước bước phát hành thủ công. Mỗi runner tạo cụm K3s 1.32.9 một node
+bằng K3d, nạp image thnm:ci trực tiếp vào node và dọn cụm khi kết thúc.
+Nhánh feature không phát hành image hay cập nhật cụm của công ty.
+
+### Phạm vi bài kiểm tra
+
+- Namespace thnm-ci áp dụng Pod Security restricted. PostgreSQL và Secret
+  tạm thời, không nhập danh sách thật và không cấu hình Telegram.
+- Helm chạy hook Alembic, cài ứng dụng, chạy helm test, đổi interval để kiểm tra
+  rolling update, chạy lại hook và kiểm tra Service lần nữa. Web giữ
+  maxUnavailable=0 và maxSurge=1. Cần dự phòng tài nguyên cho Pod mới.
+- Kiểm tra HPA lấy được metrics, PDB cho phép gián đoạn có kiểm soát, hai
+  web Pod đọc cùng một tệp, worker hoàn tất vòng đo trống, ping loopback
+  hoạt động và NetworkPolicy chặn worker kết nối đến Service web.
+- Kiểm tra HTTPS qua Traefik với chứng chỉ tạm có SAN thnm.test. Ingress
+  chỉ định tuyến chính xác / và các tiền tố chức năng trong templates/http.yaml.
+  /health, /metrics, /docs và /openapi.json không được công bố qua Ingress.
+  Khi thêm một nhóm URL, cập nhật cả danh sách tuyến và bài kiểm tra HTTPS.
+
+Có thể chạy lại bằng các lệnh tạo cụm trong .github/workflows/ci.yaml, sau đó
+chạy `bash scripts/k3s_smoke.sh`. Script chỉ chấp nhận context k3d-thnm-ci và
+tạo namespace mới. Dọn cụm thử bằng `k3d cluster delete thnm-ci`. Không dùng
+deploy/ci/values.yaml và deploy/ci/dependencies.yaml làm cấu hình staging thật.
+PVC local-path ReadWriteOnce chỉ chia sẻ trên cùng node. Cụm thật cần RWX,
+DB bền vững, DNS, TLS và kiểm thử liên node. Bài CI không lắp Prometheus
+Operator, không mô phỏng mất node và không đo tải HPA thực tế.
+
+### Sau khi triển khai trên cụm của đơn vị
+
+Chạy từ đúng context, thay namespace và release theo cấu hình đã phê duyệt.
+
+```bash
+kubectl config current-context
+helm status thnm -n thnm
+helm test thnm -n thnm --timeout 2m
+kubectl -n thnm get pods -o wide
+kubectl -n thnm get endpointslices,pvc,hpa,pdb,networkpolicies
+kubectl -n thnm get events --sort-by=.lastTimestamp
+```
+
+Pod helm test không nhận Secret. Nó kiểm tra live, ready, trang đăng nhập,
+chuyển hướng khi chưa đăng nhập và phản hồi 401 của metrics khi thiếu token.
+Nếu namespace chặn egress mặc định, cho phép Pod có nhãn component smoke của
+release truy cập DNS và web TCP 8080. Giới hạn quyền tạo Pod trong namespace
+vì policy tin cậy nhãn của Pod thử. Nếu test thất bại, đọc log Pod thnm-smoke
+trước khi chạy lại. Argo CD bỏ qua Pod kiểm thử, cần nghiệm thu riêng sau Sync.

@@ -30,11 +30,24 @@ spec:
       command: ["python", "-c"]
       args:
         - |
+          import time
           import httpx
           with httpx.Client(base_url="http://{{ .Release.Name }}-web", trust_env=False, timeout=8) as client:
               for path, expected in [("/health/live", 200), ("/health/ready", 200),
                                      ("/login", 200), ("/", 303), ("/metrics", 401)]:
-                  response = client.get(path)
+                  deadline = time.monotonic() + 35
+                  while True:
+                      try:
+                          response = client.get(path)
+                          if response.status_code not in (502, 503, 504):
+                              break
+                      except httpx.TransportError as exc:
+                          print(path, type(exc).__name__, flush=True)
+                          if time.monotonic() >= deadline:
+                              raise
+                      if time.monotonic() >= deadline:
+                          raise SystemExit("Service did not stabilize")
+                      time.sleep(1)
                   print(path, response.status_code, flush=True)
                   if response.status_code != expected:
                       raise SystemExit("Unexpected HTTP status")
